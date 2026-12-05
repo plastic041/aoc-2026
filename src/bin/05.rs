@@ -8,7 +8,7 @@ use winnow::{
     combinator::{alt, delimited, preceded, separated, separated_pair},
 };
 
-#[derive(PartialEq, Eq, Debug, Ord, PartialOrd, Clone, Hash, Copy)]
+#[derive(PartialEq, Eq, Debug, Ord, PartialOrd, Clone, Hash)]
 enum Button {
     Backspace,
     Divide(i32),
@@ -19,7 +19,7 @@ enum Button {
 }
 
 impl Button {
-    fn apply(self, prev: i32) -> i32 {
+    fn apply(&self, prev: i32) -> i32 {
         match self {
             Button::Value(v) => prev * 10 + v,
             Button::Multiply(v) => prev * v,
@@ -124,14 +124,14 @@ pub fn part_one(input: &str) -> Option<i32> {
     Some(set.iter().sum())
 }
 
-#[derive(Hash, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Hash, Clone, Debug, PartialEq, Eq)]
 struct Operation {
     button: Button,
     value: i32,
 }
 
 impl Operation {
-    fn run(self) -> i32 {
+    fn run(&self) -> i32 {
         self.button.apply(self.value)
     }
 }
@@ -146,7 +146,7 @@ pub fn part_two(input: &str) -> Option<i32> {
     for button in &buttons {
         stack.push(Operation {
             value: 0,
-            button: *button,
+            button: button.clone(),
         });
     }
 
@@ -158,12 +158,12 @@ pub fn part_two(input: &str) -> Option<i32> {
                 for button in &buttons {
                     stack.push(Operation {
                         value: result,
-                        button: *button,
+                        button: button.clone(),
                     });
                 }
             }
 
-            visited.insert(operation.clone());
+            visited.insert(operation);
         }
     }
 
