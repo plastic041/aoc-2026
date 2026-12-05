@@ -1,24 +1,21 @@
-#![allow(unused)]
-
-use itertools::Itertools;
-use std::{collections::HashSet, ops::Div};
-use winnow::{
-    ModalResult, Parser, Result,
-    ascii::digit1,
-    combinator::{alt, delimited, preceded, separated, separated_pair},
-    token::{literal, one_of},
-};
-
 advent_of_code::solution!(5);
 
-#[derive(PartialEq, Eq, Debug, Ord, PartialOrd, Clone)]
+use itertools::Itertools;
+use std::collections::HashSet;
+use winnow::{
+    ModalResult, Parser,
+    ascii::digit1,
+    combinator::{alt, delimited, preceded, separated, separated_pair},
+};
+
+#[derive(PartialEq, Eq, Debug, Ord, PartialOrd, Clone, Hash, Copy)]
 enum Button {
-    Value(i32),
-    Multiply(i32),
-    Divide(i32),
-    Replace(i32, i32),
-    Octal,
     Backspace,
+    Divide(i32),
+    Multiply(i32),
+    Octal,
+    Replace(i32, i32),
+    Value(i32),
 }
 
 impl Button {
@@ -127,39 +124,50 @@ pub fn part_one(input: &str) -> Option<i32> {
     Some(set.iter().sum())
 }
 
+#[derive(Hash, Clone, Copy, Debug, PartialEq, Eq)]
+struct Operation {
+    button: Button,
+    value: i32,
+}
+
+impl Operation {
+    fn run(self) -> i32 {
+        self.button.apply(self.value)
+    }
+}
+
 pub fn part_two(input: &str) -> Option<i32> {
     let buttons = parse_buttons.parse(input).unwrap();
 
-    let combi1 = (1..=1)
-        .map(|_| buttons.clone())
-        .multi_cartesian_product()
-        .collect_vec();
-    let combi2 = (1..=2)
-        .map(|_| buttons.clone())
-        .multi_cartesian_product()
-        .collect_vec();
-    let combi3 = (1..=3)
-        .map(|_| buttons.clone())
-        .multi_cartesian_product()
-        .collect_vec();
+    let mut stack = vec![];
+    let mut visited: HashSet<Operation> = HashSet::new();
+    let mut values: HashSet<i32> = HashSet::new();
 
-    let mut set = HashSet::new();
-    set.insert(0);
+    for button in &buttons {
+        stack.push(Operation {
+            value: 0,
+            button: *button,
+        });
+    }
 
-    for com in [combi1, combi2, combi3].concat() {
-        let mut prev = 0;
-        for button in com {
-            let value = button.apply(prev);
-            if value < 10000 {
-                set.insert(value);
-                prev = value;
-            } else {
-                break;
+    while let Some(operation) = stack.pop() {
+        if !visited.contains(&operation) {
+            let result = operation.run();
+            if result < 10000 {
+                values.insert(result);
+                for button in &buttons {
+                    stack.push(Operation {
+                        value: result,
+                        button: *button,
+                    });
+                }
             }
+
+            visited.insert(operation.clone());
         }
     }
 
-    Some(set.iter().sum())
+    Some(values.iter().sum())
 }
 
 #[cfg(test)]
@@ -204,6 +212,6 @@ mod tests {
     #[test]
     fn test_part_two() {
         let result = part_two(&advent_of_code::template::read_file("examples", DAY));
-        assert_eq!(result, Some(4268));
+        assert_eq!(result, Some(35332647));
     }
 }
