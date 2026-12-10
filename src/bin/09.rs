@@ -1,7 +1,4 @@
-#![allow(unused)]
-
 use crate::CellState::Trace;
-use advent_of_code::template::commands;
 use itertools::Itertools;
 use std::fmt::Display;
 
@@ -25,22 +22,6 @@ impl Position {
             Direction::Left => self.x.checked_sub(1).map(|x| Self { x, y: self.y }),
             Direction::Right => self.x.checked_add(1).map(|x| Self { x, y: self.y }),
         }
-    }
-
-    fn neighbors(
-        &self,
-    ) -> (
-        Option<Position>,
-        Option<Position>,
-        Option<Position>,
-        Option<Position>,
-    ) {
-        (
-            self.y.checked_sub(1).map(|y| Self { x: self.x, y }),
-            self.y.checked_add(1).map(|y| Self { x: self.x, y }),
-            self.x.checked_sub(1).map(|x| Self { x, y: self.y }),
-            self.x.checked_add(1).map(|x| Self { x, y: self.y }),
-        )
     }
 
     fn factor(&self) -> u64 {
@@ -149,15 +130,6 @@ impl Openness {
             'L' => Self::new(true, false, false, true),
             'J' => Self::new(true, false, true, false),
             _ => panic!("unknown character: {}", c),
-        }
-    }
-
-    fn is_opened(&self, direction: &Direction) -> bool {
-        match direction {
-            Direction::Up => self.up,
-            Direction::Down => self.down,
-            Direction::Left => self.left,
-            Direction::Right => self.right,
         }
     }
 
