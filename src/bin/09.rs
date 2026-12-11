@@ -383,8 +383,6 @@ fn is_valid(grid: &Grid, start: &Cell) -> bool {
 
     while let Some((cell, from_dir)) = stack.pop() {
         if let CellState::Trace(current_openness) = cell.state {
-            println!("trying {}({})", cell.state, cell.position);
-            println!("{}", grid);
             visited_positions.insert(cell.position);
 
             let neighbors = [
@@ -395,121 +393,122 @@ fn is_valid(grid: &Grid, start: &Cell) -> bool {
             ]
             .iter()
             .filter(|d| from_dir.map_or(true, |fd| fd.opposite() != **d))
-            .filter_map(|dir| grid.neighbor(&cell.position, &dir).map(|c| (c, dir)))
+            .map(|dir| (grid.neighbor(&cell.position, &dir), dir))
             .map(|c| c.clone())
             .collect_vec();
 
-            for (neighbor, dir) in neighbors {
-                if neighbor.position == start.position {
+            for (o_neighbor, dir) in neighbors {
+                if let Some(neighbor) = o_neighbor {
+                    if neighbor.position == start.position {
+                        if let CellState::Trace(neighbor_openness) = neighbor.state {
+                            if let Direction::Up = dir {
+                                if neighbor_openness.down && current_openness.up {
+                                    return grid.get_available_cell_count()
+                                        == visited_positions.len();
+                                }
+                            } else if let Direction::Down = dir {
+                                if neighbor_openness.up && current_openness.down {
+                                    return grid.get_available_cell_count()
+                                        == visited_positions.len();
+                                }
+                            } else if let Direction::Left = dir {
+                                if neighbor_openness.right && current_openness.left {
+                                    return grid.get_available_cell_count()
+                                        == visited_positions.len();
+                                }
+                            } else {
+                                if neighbor_openness.left && current_openness.right {
+                                    return grid.get_available_cell_count()
+                                        == visited_positions.len();
+                                }
+                            }
+                        }
+                    }
+
                     if let CellState::Trace(neighbor_openness) = neighbor.state {
                         if let Direction::Up = dir {
-                            if neighbor_openness.down && current_openness.up {
-                                println!(
-                                    "{} -> {}, {:?} - {}",
-                                    cell.position, neighbor.position, from_dir, dir
-                                );
-                                println!("cell count: {}", grid.get_available_cell_count());
-                                println!("visited len: {}", visited_positions.len());
-                                println!("{}", grid);
-                                return grid.get_available_cell_count() == visited_positions.len();
+                            if neighbor_openness.down != current_openness.up {
+                                return false;
                             }
                         } else if let Direction::Down = dir {
-                            if neighbor_openness.up && current_openness.down {
-                                println!(
-                                    "{} -> {}, {:?} - {}",
-                                    cell.position, neighbor.position, from_dir, dir
-                                );
-                                println!("cell count: {}", grid.get_available_cell_count());
-                                println!("visited len: {}", visited_positions.len());
-                                println!("{}", grid);
-                                return grid.get_available_cell_count() == visited_positions.len();
+                            if neighbor_openness.up != current_openness.down {
+                                return false;
                             }
                         } else if let Direction::Left = dir {
-                            if neighbor_openness.right && current_openness.left {
-                                println!(
-                                    "{} -> {}, {:?} - {}",
-                                    cell.position, neighbor.position, from_dir, dir
-                                );
-                                println!("cell count: {}", grid.get_available_cell_count());
-                                println!("visited len: {}", visited_positions.len());
-                                println!("{}", grid);
-                                return grid.get_available_cell_count() == visited_positions.len();
+                            if neighbor_openness.right != current_openness.left {
+                                return false;
                             }
                         } else {
-                            if neighbor_openness.left && current_openness.right {
-                                println!(
-                                    "{} -> {}, {:?} - {}",
-                                    cell.position, neighbor.position, from_dir, dir
-                                );
-                                println!("cell count: {}", grid.get_available_cell_count());
-                                println!("visited len: {}", visited_positions.len());
-                                println!("{}", grid);
-                                return grid.get_available_cell_count() == visited_positions.len();
+                            if neighbor_openness.left != current_openness.right {
+                                return false;
+                            }
+                        }
+                    } else if let CellState::Wall = neighbor.state {
+                        if let Direction::Up = dir {
+                            if current_openness.up {
+                                return false;
+                            }
+                        } else if let Direction::Down = dir {
+                            if current_openness.down {
+                                return false;
+                            }
+                        } else if let Direction::Left = dir {
+                            if current_openness.left {
+                                return false;
+                            }
+                        } else if let Direction::Right = dir {
+                            if current_openness.right {
+                                return false;
                             }
                         }
                     }
-                }
 
-                if let CellState::Trace(neighbor_openness) = neighbor.state {
-                    if let Direction::Up = dir {
-                        if neighbor_openness.down != current_openness.up {
-                            return false;
-                        }
-                    } else if let Direction::Down = dir {
-                        if neighbor_openness.up != current_openness.down {
-                            return false;
-                        }
-                    } else if let Direction::Left = dir {
-                        if neighbor_openness.right != current_openness.left {
-                            return false;
-                        }
-                    } else {
-                        if neighbor_openness.left != current_openness.right {
-                            return false;
+                    if !visited_positions.contains(&neighbor.position) {
+                        if let CellState::Trace(neighbor_openness) = neighbor.state {
+                            match dir {
+                                Direction::Up => {
+                                    if neighbor_openness.down && current_openness.up {
+                                        stack.push((*neighbor, Some(Direction::Up)));
+                                    }
+                                }
+                                Direction::Down => {
+                                    if neighbor_openness.up && current_openness.down {
+                                        stack.push((*neighbor, Some(Direction::Down)));
+                                    }
+                                }
+                                Direction::Left => {
+                                    if neighbor_openness.right && current_openness.left {
+                                        stack.push((*neighbor, Some(Direction::Left)));
+                                    }
+                                }
+                                Direction::Right => {
+                                    if neighbor_openness.left && current_openness.right {
+                                        stack.push((*neighbor, Some(Direction::Right)));
+                                    }
+                                }
+                            }
                         }
                     }
-                } else if let CellState::Wall = neighbor.state {
-                    if let Direction::Up = dir {
-                        if current_openness.up {
-                            return false;
-                        }
-                    } else if let Direction::Down = dir {
-                        if current_openness.down {
-                            return false;
-                        }
-                    } else if let Direction::Left = dir {
-                        if current_openness.left {
-                            return false;
-                        }
-                    } else if let Direction::Right = dir {
-                        if current_openness.right {
-                            return false;
-                        }
-                    }
-                }
-
-                if !visited_positions.contains(&neighbor.position) {
-                    if let CellState::Trace(neighbor_openness) = neighbor.state {
-                        match dir {
-                            Direction::Up => {
-                                if neighbor_openness.down && current_openness.up {
-                                    stack.push((*neighbor, Some(Direction::Up)));
-                                }
+                } else {
+                    match dir {
+                        Direction::Up => {
+                            if current_openness.up {
+                                return false;
                             }
-                            Direction::Down => {
-                                if neighbor_openness.up && current_openness.down {
-                                    stack.push((*neighbor, Some(Direction::Down)));
-                                }
+                        }
+                        Direction::Down => {
+                            if current_openness.down {
+                                return false;
                             }
-                            Direction::Left => {
-                                if neighbor_openness.right && current_openness.left {
-                                    stack.push((*neighbor, Some(Direction::Left)));
-                                }
+                        }
+                        Direction::Left => {
+                            if current_openness.left {
+                                return false;
                             }
-                            Direction::Right => {
-                                if neighbor_openness.left && current_openness.right {
-                                    stack.push((*neighbor, Some(Direction::Right)));
-                                }
+                        }
+                        Direction::Right => {
+                            if current_openness.right {
+                                return false;
                             }
                         }
                     }
@@ -544,97 +543,38 @@ pub fn part_two(input: &str) -> Option<u64> {
         }
     }
 
-    let mut stack: Vec<Cell> = Vec::with_capacity(grid.cols * grid.rows);
+    let mut stack = vec![grid];
 
-    let damaged_positions: HashSet<Position> = grid
-        .cells
-        .iter()
-        .filter(|c| matches!(c.state, CellState::Damaged))
-        .map(|c| c.position)
-        .collect();
+    while let Some(grid) = stack.pop() {
+        let next_position = grid
+            .cells
+            .iter()
+            .find(|c| matches!(c.state, CellState::Damaged))
+            .map(|c| c.position);
 
-    let position = damaged_positions.iter().next().unwrap();
-    stack.push(Cell::new('-', *position));
-    stack.push(Cell::new('L', *position));
-    stack.push(Cell::new('J', *position));
-    stack.push(Cell::new('7', *position));
-    stack.push(Cell::new('F', *position));
-    stack.push(Cell::new('|', *position));
+        let Some(position) = next_position else {
+            println!("{}", grid);
+            return Some(
+                grid.cells
+                    .iter()
+                    .map(|cell| match cell.state {
+                        CellState::Trace(openness) => openness.time() * cell.position.factor(),
+                        _ => 0,
+                    })
+                    .sum(),
+            );
+        };
 
-    // for damaged_position in damaged_positions {
-    //     stack.push(Cell::new('-', damaged_position));
-    //     stack.push(Cell::new('L', damaged_position));
-    //     stack.push(Cell::new('J', damaged_position));
-    //     stack.push(Cell::new('7', damaged_position));
-    //     stack.push(Cell::new('F', damaged_position));
-    //     stack.push(Cell::new('|', damaged_position));
-    // }
+        for shape in ['-', 'L', 'J', '7', 'F', '|'] {
+            let cell = Cell::new(shape, position);
+            let mut next_grid = grid.clone();
+            next_grid.set(&position, &cell.state);
 
-    let mut solutions = vec![];
-
-    // let cell = stack.pop().unwrap();
-    // println!("trying {}({})", cell.state, cell.position);
-    // if let Some(c) = grid.get(&cell.position) {
-    //     if let CellState::Damaged = c.state {
-    //         solutions.push(cell);
-    //         grid.set(&cell.position, &cell.state);
-    //         if !is_valid(&grid, &cell) {
-    //             println!("{}({}) is not okay", cell.state, cell.position);
-    //             solutions.pop();
-    //             grid.set(&cell.position, &CellState::Damaged);
-    //         }
-    //     }
-    // }
-
-    let mut visited = HashSet::new();
-
-    while let Some(cell) = stack.pop() {
-        println!("loop");
-        println!("{}", grid);
-        if !visited.contains(&cell.position) {
-            if let Some(c) = grid.get(&cell.position) {
-                if let CellState::Damaged = c.state {
-                    solutions.push(cell);
-                    grid.set(&cell.position, &cell.state);
-                    if is_valid(&grid, &cell) {
-                        println!("trying next");
-                        visited.insert(cell.position);
-
-                        let neighbors = grid.damaged_neighbors(&cell.position);
-                        for neighbor in neighbors {
-                            stack.push(Cell::new('-', neighbor.position));
-                            stack.push(Cell::new('L', neighbor.position));
-                            stack.push(Cell::new('J', neighbor.position));
-                            stack.push(Cell::new('7', neighbor.position));
-                            stack.push(Cell::new('F', neighbor.position));
-                            stack.push(Cell::new('|', neighbor.position));
-                        }
-                    } else {
-                        visited.remove(&cell.position);
-                        println!("{}({}) is not okay", cell.state, cell.position);
-                        solutions.pop();
-                        grid.set(&cell.position, &CellState::Damaged);
-                    }
-                }
-            }
-            if damaged_positions.len() == solutions.len() {
-                break;
+            if is_valid(&next_grid, &cell) {
+                stack.push(next_grid);
             }
         }
     }
-
-    println!("{}", grid);
-
-    // Some(
-    //     grid.cells
-    //         .iter()
-    //         .map(|cell| match cell.state {
-    //             CellState::Trace(openness) => openness.time() * cell.position.factor(),
-    //             CellState::Wall => 0,
-    //             CellState::Damaged => 0,
-    //         })
-    //         .sum(),
-    // )
 
     None
 }
@@ -652,6 +592,6 @@ mod tests {
     #[test]
     fn test_part_two() {
         let result = part_two(&advent_of_code::template::read_file("examples", DAY));
-        assert_eq!(result, None);
+        assert_eq!(result, Some(2663193));
     }
 }
