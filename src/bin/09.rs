@@ -1,13 +1,18 @@
-use crate::CellState::Trace;
 use itertools::Itertools;
-use std::fmt::Display;
+use std::{collections::HashSet, fmt::Display};
 
 advent_of_code::solution!(9);
 
-#[derive(Debug, Clone, Copy, Hash)]
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
 struct Position {
     x: usize,
     y: usize,
+}
+
+impl Display for Position {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}, {}", self.x, self.y)
+    }
 }
 
 impl Position {
@@ -29,12 +34,38 @@ impl Position {
     }
 }
 
-#[derive(Debug, Clone, Copy, Hash)]
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
 enum Direction {
     Up,
     Down,
     Left,
     Right,
+}
+
+impl Display for Direction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}",
+            match self {
+                Direction::Up => "U",
+                Direction::Down => "D",
+                Direction::Left => "L",
+                Direction::Right => "R",
+            }
+        )
+    }
+}
+
+impl Direction {
+    fn opposite(&self) -> Self {
+        match self {
+            Direction::Up => Direction::Down,
+            Direction::Down => Direction::Up,
+            Direction::Left => Direction::Right,
+            Direction::Right => Direction::Left,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Hash)]
@@ -69,22 +100,22 @@ impl Openness {
         let &(up, down, left, right) = neighbors;
 
         let up = match up {
-            Trace(openness) => Some(openness.down),
+            CellState::Trace(openness) => Some(openness.down),
             CellState::Wall => Some(false),
             CellState::Damaged => None,
         };
         let down = match down {
-            Trace(openness) => Some(openness.up),
+            CellState::Trace(openness) => Some(openness.up),
             CellState::Wall => Some(false),
             CellState::Damaged => None,
         };
         let left = match left {
-            Trace(openness) => Some(openness.right),
+            CellState::Trace(openness) => Some(openness.right),
             CellState::Wall => Some(false),
             CellState::Damaged => None,
         };
         let right = match right {
-            Trace(openness) => Some(openness.left),
+            CellState::Trace(openness) => Some(openness.left),
             CellState::Wall => Some(false),
             CellState::Damaged => None,
         };
@@ -177,12 +208,12 @@ impl Display for Openness {
             f,
             "{}",
             match (self.up, self.down, self.left, self.right) {
-                (true, true, false, false) => '|',
-                (true, false, true, false) => 'J',
-                (true, false, false, true) => 'L',
-                (false, true, true, false) => '7',
-                (false, true, false, true) => 'F',
-                (false, false, true, true) => '-',
+                (true, true, false, false) => '│',
+                (true, false, true, false) => '┘',
+                (true, false, false, true) => '└',
+                (false, true, true, false) => '┐',
+                (false, true, false, true) => '┌',
+                (false, false, true, true) => '─',
                 _ => panic!("unknown state: {:?}", self),
             }
         )
@@ -247,6 +278,13 @@ impl Grid {
             .map(|c| c.state = *cs);
     }
 
+    fn get_available_cell_count(&self) -> usize {
+        self.cells
+            .iter()
+            .filter(|c| !matches!(c.state, CellState::Wall))
+            .count()
+    }
+
     fn neighbor_state(&self, pos: &Position, direction: &Direction) -> CellState {
         pos.go(direction)
             .and_then(|p| self.get(&p).map(|c| c.state))
@@ -270,7 +308,7 @@ impl Grid {
         .unwrap()
     }
 
-    fn neighbors(&self, pos: &Position) -> Vec<Cell> {
+    fn damaged_neighbors(&self, pos: &Position) -> Vec<Cell> {
         [
             Direction::Up,
             Direction::Down,
@@ -320,7 +358,7 @@ pub fn part_one(input: &str) -> Option<u64> {
         let should_be = Openness::should_be(&neighbors_state);
         if let Some(should_be) = should_be {
             grid.set(&candidate.position, &CellState::Trace(should_be));
-            let mut neighbors = grid.neighbors(&candidate.position);
+            let mut neighbors = grid.damaged_neighbors(&candidate.position);
             candidates.append(&mut neighbors);
         }
     }
@@ -329,7 +367,7 @@ pub fn part_one(input: &str) -> Option<u64> {
         grid.cells
             .iter()
             .map(|cell| match cell.state {
-                Trace(openness) => openness.time() * cell.position.factor(),
+                CellState::Trace(openness) => openness.time() * cell.position.factor(),
                 CellState::Wall => 0,
                 CellState::Damaged => 0,
             })
@@ -337,8 +375,267 @@ pub fn part_one(input: &str) -> Option<u64> {
     )
 }
 
-pub fn part_two(_input: &str) -> Option<u64> {
-    // looks like backtracable
+fn is_valid(grid: &Grid, start: &Cell) -> bool {
+    let mut visited_positions: HashSet<Position> = HashSet::with_capacity(grid.cols * grid.rows);
+
+    let mut stack: Vec<(Cell, Option<Direction>)> = Vec::with_capacity(grid.cols * grid.rows);
+    stack.push((start.clone(), None));
+
+    while let Some((cell, from_dir)) = stack.pop() {
+        if let CellState::Trace(current_openness) = cell.state {
+            println!("trying {}({})", cell.state, cell.position);
+            println!("{}", grid);
+            visited_positions.insert(cell.position);
+
+            let neighbors = [
+                Direction::Up,
+                Direction::Down,
+                Direction::Left,
+                Direction::Right,
+            ]
+            .iter()
+            .filter(|d| from_dir.map_or(true, |fd| fd.opposite() != **d))
+            .filter_map(|dir| grid.neighbor(&cell.position, &dir).map(|c| (c, dir)))
+            .map(|c| c.clone())
+            .collect_vec();
+
+            for (neighbor, dir) in neighbors {
+                if neighbor.position == start.position {
+                    if let CellState::Trace(neighbor_openness) = neighbor.state {
+                        if let Direction::Up = dir {
+                            if neighbor_openness.down && current_openness.up {
+                                println!(
+                                    "{} -> {}, {:?} - {}",
+                                    cell.position, neighbor.position, from_dir, dir
+                                );
+                                println!("cell count: {}", grid.get_available_cell_count());
+                                println!("visited len: {}", visited_positions.len());
+                                println!("{}", grid);
+                                return grid.get_available_cell_count() == visited_positions.len();
+                            }
+                        } else if let Direction::Down = dir {
+                            if neighbor_openness.up && current_openness.down {
+                                println!(
+                                    "{} -> {}, {:?} - {}",
+                                    cell.position, neighbor.position, from_dir, dir
+                                );
+                                println!("cell count: {}", grid.get_available_cell_count());
+                                println!("visited len: {}", visited_positions.len());
+                                println!("{}", grid);
+                                return grid.get_available_cell_count() == visited_positions.len();
+                            }
+                        } else if let Direction::Left = dir {
+                            if neighbor_openness.right && current_openness.left {
+                                println!(
+                                    "{} -> {}, {:?} - {}",
+                                    cell.position, neighbor.position, from_dir, dir
+                                );
+                                println!("cell count: {}", grid.get_available_cell_count());
+                                println!("visited len: {}", visited_positions.len());
+                                println!("{}", grid);
+                                return grid.get_available_cell_count() == visited_positions.len();
+                            }
+                        } else {
+                            if neighbor_openness.left && current_openness.right {
+                                println!(
+                                    "{} -> {}, {:?} - {}",
+                                    cell.position, neighbor.position, from_dir, dir
+                                );
+                                println!("cell count: {}", grid.get_available_cell_count());
+                                println!("visited len: {}", visited_positions.len());
+                                println!("{}", grid);
+                                return grid.get_available_cell_count() == visited_positions.len();
+                            }
+                        }
+                    }
+                }
+
+                if let CellState::Trace(neighbor_openness) = neighbor.state {
+                    if let Direction::Up = dir {
+                        if neighbor_openness.down != current_openness.up {
+                            return false;
+                        }
+                    } else if let Direction::Down = dir {
+                        if neighbor_openness.up != current_openness.down {
+                            return false;
+                        }
+                    } else if let Direction::Left = dir {
+                        if neighbor_openness.right != current_openness.left {
+                            return false;
+                        }
+                    } else {
+                        if neighbor_openness.left != current_openness.right {
+                            return false;
+                        }
+                    }
+                } else if let CellState::Wall = neighbor.state {
+                    if let Direction::Up = dir {
+                        if current_openness.up {
+                            return false;
+                        }
+                    } else if let Direction::Down = dir {
+                        if current_openness.down {
+                            return false;
+                        }
+                    } else if let Direction::Left = dir {
+                        if current_openness.left {
+                            return false;
+                        }
+                    } else if let Direction::Right = dir {
+                        if current_openness.right {
+                            return false;
+                        }
+                    }
+                }
+
+                if !visited_positions.contains(&neighbor.position) {
+                    if let CellState::Trace(neighbor_openness) = neighbor.state {
+                        match dir {
+                            Direction::Up => {
+                                if neighbor_openness.down && current_openness.up {
+                                    stack.push((*neighbor, Some(Direction::Up)));
+                                }
+                            }
+                            Direction::Down => {
+                                if neighbor_openness.up && current_openness.down {
+                                    stack.push((*neighbor, Some(Direction::Down)));
+                                }
+                            }
+                            Direction::Left => {
+                                if neighbor_openness.right && current_openness.left {
+                                    stack.push((*neighbor, Some(Direction::Left)));
+                                }
+                            }
+                            Direction::Right => {
+                                if neighbor_openness.left && current_openness.right {
+                                    stack.push((*neighbor, Some(Direction::Right)));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        };
+    }
+
+    true
+}
+
+pub fn part_two(input: &str) -> Option<u64> {
+    let mut grid = Grid::new(input);
+
+    let binding = grid.clone();
+    let mut candidates = binding
+        .cells
+        .into_iter()
+        .filter(|cell| {
+            matches!(cell.state, CellState::Damaged)
+                && grid.valid_neighbors_count(&cell.position) >= 2
+        })
+        .collect_vec();
+
+    while let Some(candidate) = candidates.pop() {
+        let neighbors_state = grid.neighbors_state(&candidate.position);
+        let should_be = Openness::should_be(&neighbors_state);
+        if let Some(should_be) = should_be {
+            grid.set(&candidate.position, &CellState::Trace(should_be));
+            let mut neighbors = grid.damaged_neighbors(&candidate.position);
+            candidates.append(&mut neighbors);
+        }
+    }
+
+    let mut stack: Vec<Cell> = Vec::with_capacity(grid.cols * grid.rows);
+
+    let damaged_positions: HashSet<Position> = grid
+        .cells
+        .iter()
+        .filter(|c| matches!(c.state, CellState::Damaged))
+        .map(|c| c.position)
+        .collect();
+
+    let position = damaged_positions.iter().next().unwrap();
+    stack.push(Cell::new('-', *position));
+    stack.push(Cell::new('L', *position));
+    stack.push(Cell::new('J', *position));
+    stack.push(Cell::new('7', *position));
+    stack.push(Cell::new('F', *position));
+    stack.push(Cell::new('|', *position));
+
+    // for damaged_position in damaged_positions {
+    //     stack.push(Cell::new('-', damaged_position));
+    //     stack.push(Cell::new('L', damaged_position));
+    //     stack.push(Cell::new('J', damaged_position));
+    //     stack.push(Cell::new('7', damaged_position));
+    //     stack.push(Cell::new('F', damaged_position));
+    //     stack.push(Cell::new('|', damaged_position));
+    // }
+
+    let mut solutions = vec![];
+
+    // let cell = stack.pop().unwrap();
+    // println!("trying {}({})", cell.state, cell.position);
+    // if let Some(c) = grid.get(&cell.position) {
+    //     if let CellState::Damaged = c.state {
+    //         solutions.push(cell);
+    //         grid.set(&cell.position, &cell.state);
+    //         if !is_valid(&grid, &cell) {
+    //             println!("{}({}) is not okay", cell.state, cell.position);
+    //             solutions.pop();
+    //             grid.set(&cell.position, &CellState::Damaged);
+    //         }
+    //     }
+    // }
+
+    let mut visited = HashSet::new();
+
+    while let Some(cell) = stack.pop() {
+        println!("loop");
+        println!("{}", grid);
+        if !visited.contains(&cell.position) {
+            if let Some(c) = grid.get(&cell.position) {
+                if let CellState::Damaged = c.state {
+                    solutions.push(cell);
+                    grid.set(&cell.position, &cell.state);
+                    if is_valid(&grid, &cell) {
+                        println!("trying next");
+                        visited.insert(cell.position);
+
+                        let neighbors = grid.damaged_neighbors(&cell.position);
+                        for neighbor in neighbors {
+                            stack.push(Cell::new('-', neighbor.position));
+                            stack.push(Cell::new('L', neighbor.position));
+                            stack.push(Cell::new('J', neighbor.position));
+                            stack.push(Cell::new('7', neighbor.position));
+                            stack.push(Cell::new('F', neighbor.position));
+                            stack.push(Cell::new('|', neighbor.position));
+                        }
+                    } else {
+                        visited.remove(&cell.position);
+                        println!("{}({}) is not okay", cell.state, cell.position);
+                        solutions.pop();
+                        grid.set(&cell.position, &CellState::Damaged);
+                    }
+                }
+            }
+            if damaged_positions.len() == solutions.len() {
+                break;
+            }
+        }
+    }
+
+    println!("{}", grid);
+
+    // Some(
+    //     grid.cells
+    //         .iter()
+    //         .map(|cell| match cell.state {
+    //             CellState::Trace(openness) => openness.time() * cell.position.factor(),
+    //             CellState::Wall => 0,
+    //             CellState::Damaged => 0,
+    //         })
+    //         .sum(),
+    // )
+
     None
 }
 
