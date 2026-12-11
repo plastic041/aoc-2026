@@ -86,6 +86,15 @@ struct Openness {
 }
 
 impl Openness {
+    fn get(&self, direction: &Direction) -> bool {
+        match direction {
+            Direction::Up => self.up,
+            Direction::Down => self.down,
+            Direction::Left => self.left,
+            Direction::Right => self.right,
+        }
+    }
+
     fn new(up: bool, down: bool, left: bool, right: bool) -> Self {
         Self {
             up,
@@ -401,116 +410,32 @@ fn is_valid(grid: &Grid, start: &Cell) -> bool {
                 if let Some(neighbor) = o_neighbor {
                     if neighbor.position == start.position {
                         if let CellState::Trace(neighbor_openness) = neighbor.state {
-                            if let Direction::Up = dir {
-                                if neighbor_openness.down && current_openness.up {
-                                    return grid.get_available_cell_count()
-                                        == visited_positions.len();
-                                }
-                            } else if let Direction::Down = dir {
-                                if neighbor_openness.up && current_openness.down {
-                                    return grid.get_available_cell_count()
-                                        == visited_positions.len();
-                                }
-                            } else if let Direction::Left = dir {
-                                if neighbor_openness.right && current_openness.left {
-                                    return grid.get_available_cell_count()
-                                        == visited_positions.len();
-                                }
-                            } else {
-                                if neighbor_openness.left && current_openness.right {
-                                    return grid.get_available_cell_count()
-                                        == visited_positions.len();
-                                }
+                            if neighbor_openness.get(&dir.opposite()) && current_openness.get(dir) {
+                                return grid.get_available_cell_count() == visited_positions.len();
                             }
                         }
                     }
 
                     if let CellState::Trace(neighbor_openness) = neighbor.state {
-                        if let Direction::Up = dir {
-                            if neighbor_openness.down != current_openness.up {
-                                return false;
-                            }
-                        } else if let Direction::Down = dir {
-                            if neighbor_openness.up != current_openness.down {
-                                return false;
-                            }
-                        } else if let Direction::Left = dir {
-                            if neighbor_openness.right != current_openness.left {
-                                return false;
-                            }
-                        } else {
-                            if neighbor_openness.left != current_openness.right {
-                                return false;
-                            }
+                        if neighbor_openness.get(&dir.opposite()) != current_openness.get(dir) {
+                            return false;
                         }
                     } else if let CellState::Wall = neighbor.state {
-                        if let Direction::Up = dir {
-                            if current_openness.up {
-                                return false;
-                            }
-                        } else if let Direction::Down = dir {
-                            if current_openness.down {
-                                return false;
-                            }
-                        } else if let Direction::Left = dir {
-                            if current_openness.left {
-                                return false;
-                            }
-                        } else if let Direction::Right = dir {
-                            if current_openness.right {
-                                return false;
-                            }
+                        if current_openness.get(dir) {
+                            return false;
                         }
                     }
 
                     if !visited_positions.contains(&neighbor.position) {
                         if let CellState::Trace(neighbor_openness) = neighbor.state {
-                            match dir {
-                                Direction::Up => {
-                                    if neighbor_openness.down && current_openness.up {
-                                        stack.push((*neighbor, Some(Direction::Up)));
-                                    }
-                                }
-                                Direction::Down => {
-                                    if neighbor_openness.up && current_openness.down {
-                                        stack.push((*neighbor, Some(Direction::Down)));
-                                    }
-                                }
-                                Direction::Left => {
-                                    if neighbor_openness.right && current_openness.left {
-                                        stack.push((*neighbor, Some(Direction::Left)));
-                                    }
-                                }
-                                Direction::Right => {
-                                    if neighbor_openness.left && current_openness.right {
-                                        stack.push((*neighbor, Some(Direction::Right)));
-                                    }
-                                }
+                            if neighbor_openness.get(&dir.opposite()) && current_openness.get(dir) {
+                                stack.push((*neighbor, Some(*dir)));
                             }
                         }
                     }
                 } else {
-                    match dir {
-                        Direction::Up => {
-                            if current_openness.up {
-                                return false;
-                            }
-                        }
-                        Direction::Down => {
-                            if current_openness.down {
-                                return false;
-                            }
-                        }
-                        Direction::Left => {
-                            if current_openness.left {
-                                return false;
-                            }
-                        }
-                        Direction::Right => {
-                            if current_openness.right {
-                                return false;
-                            }
-                        }
+                    if current_openness.get(dir) {
+                        return false;
                     }
                 }
             }
